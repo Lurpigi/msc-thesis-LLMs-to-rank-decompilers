@@ -4,7 +4,7 @@ import subprocess
 from utils.const import MAX_SAMPLES, OUTPUT_DIR, MODELS_TO_BENCHMARK, BINARIES_DIR
 from utils.ghidra import setup_ghidra_version, extract_decompilation
 from utils.llm import evaluate_with_llm, free_llm_model, get_loss_tokens
-from utils.com import fetch_decompiler_prs, get_ast, get_models, get_cc
+from utils.com import fetch_decompiler_prs, get_ast, get_models, get_cc, list_binaries
 
 
 def already_processed(file, n_pr=None, is_pr=False):
@@ -21,11 +21,8 @@ def main(prs_number=None):
 
     base_headless = setup_ghidra_version("master")
 
-    test_binary_name = []
-    for item in os.listdir(BINARIES_DIR):
-        if os.path.isfile(os.path.join(BINARIES_DIR, item)) and not item.startswith('.'):
-            if not already_processed(item):
-                test_binary_name.append(item)
+    binaries = list_binaries(BINARIES_DIR)
+    test_binary_name = [b for b in binaries if not already_processed(b)]
 
     if len(test_binary_name) > 0:
         extract_decompilation(base_headless, "base", test_binary_name)
@@ -41,10 +38,9 @@ def main(prs_number=None):
         print(f"[PROCESSING] Starting PR #{pr_number}")
 
         # Check if PR has already been processed
-        for item in os.listdir(BINARIES_DIR):
-            if os.path.isfile(os.path.join(BINARIES_DIR, item)) and not item.startswith('.'):
-                if not already_processed(item, pr_number, True):
-                    test_binary_name.append(item)
+        for item in binaries:
+            if not already_processed(item, pr_number, True):
+                test_binary_name.append(item)
 
         if len(test_binary_name) == 0:
             print(f"[SKIP] PR #{pr_number} already processed. Skipping...")
@@ -71,8 +67,8 @@ def main(prs_number=None):
         results = {model_id: [] for model_id in MODELS_TO_BENCHMARK}
         try:
             bin_cc = []
-            for bin in os.listdir(BINARIES_DIR):
-                if os.path.isfile(os.path.join(BINARIES_DIR, bin)) and not bin.startswith('.'):
+            for bin in binaries:
+                if True:
                     base_json_path = os.path.join(
                         OUTPUT_DIR, "decomp", f"{bin}_base.json")
                     pr_json_path = os.path.join(
@@ -223,8 +219,8 @@ def analyze_token_loss(prs_number):
 
 
 if __name__ == "__main__":
-    if not os.path.exists(OUTPUT_DIR):
-        os.makedirs(OUTPUT_DIR)
+    for sub in ("", "decomp", "reports", "cache"):
+        os.makedirs(os.path.join(OUTPUT_DIR, sub), exist_ok=True)
 
     MODELS_TO_BENCHMARK = get_models()
 

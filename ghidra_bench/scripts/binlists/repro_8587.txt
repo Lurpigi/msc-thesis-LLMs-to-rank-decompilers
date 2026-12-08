@@ -1,0 +1,8 @@
+# binari dal report ghidra_bench/outputs/reports/8587.json (PR 8587)
+task-file_file_replace-O0.so
+task-readstat_dta_parse_timestamp-O2.so
+task-readstat_dta_parse_timestamp-O3.so
+task-readstat_sav_parse_date-O2.so
+task-readstat_sav_parse_date-O3.so
+task-readstat_sav_parse_time-O2.so
+task-readstat_sav_parse_time-O3.so

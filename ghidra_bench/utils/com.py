@@ -6,7 +6,7 @@ import os
 import datasets
 import tree_sitter_c
 from tree_sitter import Language, Parser
-from .const import LLM_API_URL, DATASET_PATH
+from .const import LLM_API_URL, DATASET_PATH, DEFAULT_PRS, GHIDRA_PRS, BINARIES_LIST
 
 
 def run_command(cmd, cwd=None, env=None, input_text=None):
@@ -535,40 +535,51 @@ def get_cc(code):
 
 def fetch_decompiler_prs():
     """
-    Fetches open PR numbers from Ghidra repo with label "Feature: Decompiler"
+    Returns the PR numbers to benchmark.
+    - GHIDRA_PRS="8587,8628": explicit list
+    - GHIDRA_PRS="auto": open PRs on GitHub with label "Feature: Decompiler"
+    - empty: the five PRs studied in the original thesis (DEFAULT_PRS)
     """
+    if GHIDRA_PRS and GHIDRA_PRS.lower() != "auto":
+        prs = [p.strip() for p in GHIDRA_PRS.split(",") if p.strip()]
+        print(f"[CONFIG] PRs from GHIDRA_PRS: {prs}")
+        return prs
+    if not GHIDRA_PRS:
+        print(f"[CONFIG] Using default PRs: {DEFAULT_PRS}")
+        return list(DEFAULT_PRS)
+
     url = "https://api.github.com/search/issues"
     query = 'repo:NationalSecurityAgency/ghidra is:pr is:open label:"Feature: Decompiler"'
-
-    params = {
-        'q': query,
-        'sort': 'updated',
-        'order': 'desc',
-        'per_page': 100
-    }
-
+    params = {'q': query, 'sort': 'updated', 'order': 'desc', 'per_page': 100}
     try:
         print(f"[GITHUB] Fetching open PRs with label 'Feature: Decompiler'...")
-        response = requests.get(url, params=params)
-
+        response = requests.get(url, params=params, timeout=30)
         if response.status_code == 200:
-            data = response.json()
-            items = data.get('items', [])
+            items = response.json().get('items', [])
             pr_numbers = [str(item['number']) for item in items]
             print(f"[GITHUB] Found {len(pr_numbers)} PRs: {pr_numbers}")
-            # pr_numbers  # 5554, '8834']  # pr_numbers
-            return ['8628', '8587', '8161', '6722', '7253']
-            # return ['3299', '8597']
-        elif response.status_code == 403:
-            print("[WARN] GitHub API rate limit exceeded or access denied.")
-            return []
-        else:
-            print(f"[ERR] GitHub API returned status {response.status_code}")
-            return []
-
+            return pr_numbers
+        print(f"[ERR] GitHub API returned status {response.status_code}")
+        return []
     except Exception as e:
         print(f"[ERR] Failed to fetch PRs: {e}")
         return []
+
+
+def list_binaries(binaries_dir):
+    """Binaries to process: all files in binaries_dir, or only those listed in BINARIES_LIST."""
+    all_bins = [b for b in os.listdir(binaries_dir)
+                if os.path.isfile(os.path.join(binaries_dir, b)) and not b.startswith('.')]
+    if not BINARIES_LIST:
+        return all_bins
+    with open(BINARIES_LIST) as f:
+        wanted = {line.strip() for line in f if line.strip() and not line.startswith('#')}
+    selected = [b for b in all_bins if b in wanted]
+    missing = wanted - set(selected)
+    if missing:
+        print(f"[WARN] {len(missing)} binaries in BINARIES_LIST not found: {sorted(missing)[:10]}")
+    print(f"[CONFIG] BINARIES_LIST: {len(selected)} of {len(all_bins)} binaries selected")
+    return selected
 
 
 def get_models():

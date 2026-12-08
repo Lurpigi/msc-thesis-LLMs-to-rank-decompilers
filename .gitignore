@@ -1,2 +1,7 @@
 .env
 *.tar
+*.md
+# output delle riproduzioni
+ghidra_bench/outputs_repro/
+.env.bak
+*.tar.gz

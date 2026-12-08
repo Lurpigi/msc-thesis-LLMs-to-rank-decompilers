@@ -244,7 +244,7 @@ def main():
             print(f"Error for {binary_name}: {e}")
             continue
 
-    SAMPLE_SIZE = 20
+    SAMPLE_SIZE = int(os.environ.get("SAMPLE_SIZE") or 20)
 
     if len(items_binary) > SAMPLE_SIZE:
         print(

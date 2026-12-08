@@ -1,21 +1,16 @@
+# Nome di progetto fisso: i container si chiamano tesi-<servizio>-1
+# indipendentemente dal nome della cartella.
+name: tesi
+
 services:
     dogbolt:
         build:
             dockerfile: Dockerfile
             context: ./dogbolt
-        user: "${UID_GID}"
+        user: "${UID_GID:-}"
         volumes:
             - ./dogbolt/src:/app/src
             - ./Dataset_maker/Dataset/binary:/app/bin
-        # environment:
-        #   - HOST_UID=${UID:-1000}
-        #   - HOST_GID=${GID:-1000}
-        # command: >
-        #   sh -c "
-        #   ./run.sh &&
-        #   cp -r /app/bin/src/* /app/src &&
-        #   chown -R \${HOST_UID}:\${HOST_GID} /app/src
-        #   "
 
     llm-server:
         build:
@@ -23,9 +18,12 @@ services:
             dockerfile: Dockerfile
         ports:
             - "8900:8900"
+        # Impostazioni dipendenti dall'hardware: config/machines/<MACHINE>.env
+        env_file:
+            - ./config/machines/${MACHINE:-default}.env
         environment:
             - HF_TOKEN=${TOKEN_HUGGINFACE_READ}
-            - GEMINI_API_KEY=${GEMINI_API_KEY}
+            - GEMINI_API_KEY=${GEMINI_API_KEY:-}
         volumes:
             # Map HuggingFace cache
             - ~/.cache/huggingface:/root/.cache/huggingface
@@ -49,16 +47,21 @@ services:
         build:
             context: ./ghidra_bench
             dockerfile: Dockerfile
-        #user: "${UID_GID}"
         depends_on:
             llm-server:
                 condition: service_healthy
+        env_file:
+            - ./config/machines/${MACHINE:-default}.env
         environment:
             - LLM_API_URL=http://llm-server:8900
             - GHIDRA_BENCH_OUTPUT=/app/outputs
+            - GHIDRA_PRS=${GHIDRA_PRS:-}
+            - MAX_SAMPLES=${MAX_SAMPLES:-}
+            - BINARIES_LIST=${BINARIES_LIST:-}
         volumes:
-            - ./ghidra_bench/outputs:/app/outputs
-            - ./ghidra_bench/bin:/app/bin
+            # GHIDRA_OUTPUTS permette di scrivere in una cartella diversa
+            # (es. ./ghidra_bench/outputs_repro) senza toccare i report originali
+            - ${GHIDRA_OUTPUTS:-./ghidra_bench/outputs}:/app/outputs
             - ./ghidra_bench/scripts:/app/scripts
             - ./Dataset_maker/Dataset:/app/Dataset
 
@@ -71,23 +74,29 @@ services:
             - dataset_path=/app/Dataset
         volumes:
             - ./Dataset_maker/Dataset:/app/Dataset
+            # Dati del Docker interno su un volume dedicato: evita l'errore
+            # "failed to convert whiteout file" (overlay dentro overlay) e
+            # conserva le immagini OSS-Fuzz tra un avvio e l'altro.
+            - dind-data:/var/lib/docker
         tty: true
 
     dogbolt-bench:
         build:
             context: ./dogbolt_bench
             dockerfile: Dockerfile
-        user: "${UID_GID}"
+        user: "${UID_GID:-}"
         depends_on:
             llm-server:
                 condition: service_healthy
         environment:
             - LLM_API_URL=http://llm-server:8900
+            - SAMPLE_SIZE=${SAMPLE_SIZE:-}
         volumes:
             - ./dogbolt_bench/outputs:/app/outputs
             - ./dogbolt/src:/app/src
             - ./Dataset_maker/Dataset:/app/Dataset
             - ./ghidra_bench/utils:/app/utils
+
     report-viewer:
         build:
             context: ./reports_viewer
@@ -95,5 +104,8 @@ services:
         ports:
             - "8501:80"
         volumes:
-            - ./ghidra_bench/outputs/reports/:/usr/share/nginx/html/data/ghidra/reports:ro
+            - ${GHIDRA_OUTPUTS:-./ghidra_bench/outputs}/reports/:/usr/share/nginx/html/data/ghidra/reports:ro
             - ./dogbolt_bench/outputs/:/usr/share/nginx/html/data/dogbolt:ro
+
+volumes:
+    dind-data:

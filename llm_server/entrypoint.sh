@@ -16,7 +16,10 @@ fi
 # echo "[TEST] Running unit tests..."
 # python3 -m unittest app.py
 
-export RUN_PRELOAD=true
+echo "[CHECK] Versioni librerie:"
+python3 -c "import torch, transformers, accelerate, bitsandbytes; print(f'  torch {torch.__version__} | transformers {transformers.__version__} | accelerate {accelerate.__version__} | bitsandbytes {bitsandbytes.__version__}')" || true
+
+export RUN_PRELOAD="${RUN_PRELOAD:-true}"
 
 echo "[START] Starting Gunicorn WSGI Server..."
 exec gunicorn --workers 1 \
